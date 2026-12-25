@@ -11,17 +11,20 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use TYPO3\CMS\Core\Context\Context;
-use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use WEBcoast\DeferredImageProcessing\Service\DeferredProcessingService;
 
 #[AsCommand('deferred_image_processing:process', description: 'Process all entries in deferred image processing file list')]
 class ProcessCommand extends Command
 {
+    public function __construct(private readonly DeferredProcessingService $processingService)
+    {
+        parent::__construct();
+    }
+
     protected function configure()
     {
         $this->setDescription('Process all entries in deferred image processing file list')
@@ -70,8 +73,6 @@ class ProcessCommand extends Command
         }
 
         $connectionPool = GeneralUtility::makeInstance(ConnectionPool::class);
-        $resourceFactory = GeneralUtility::makeInstance(ResourceFactory::class);
-        GeneralUtility::makeInstance(Context::class)->setAspect('fileProcessing', new FileProcessingAspect(false));
 
         $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
         $queryBuilder
@@ -100,11 +101,8 @@ class ProcessCommand extends Command
                 $io->info(sprintf('Processing file "%s"...', $databaseRow['identifier']));
             }
             try {
-                $configuration = unserialize($databaseRow['configuration']);
-
-                $processedFile = $resourceFactory
-                    ->getFileObject((int)$databaseRow['original'])
-                    ->process($databaseRow['task_type'], $configuration);
+                // Uses the same Core lock as the HTTP middleware.
+                $processedFile = $this->processingService->process($databaseRow);
 
                 if ($processedFile->exists()) {
                     $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
