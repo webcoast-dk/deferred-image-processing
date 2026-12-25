@@ -7,7 +7,7 @@
     "license": "GPL-3.0-or-later",
     "extra": {
         "branch-alias": {
-            "dev-main": "3.0.x-dev"
+            "dev-main": "3.1.x-dev"
         },
         "typo3/cms": {
             "extension-key": "deferred_image_processing"
