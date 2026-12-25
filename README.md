@@ -80,12 +80,47 @@ URL/HASH ref. @ [`Resource/Processing/AbstractTask`](https://github.com/TYPO3/ty
 
 ### RewriteRule for `nginx`
 
+There are two ways to pass the requests to TYPO3. Use only one of them.
+
+#### Option 1: `rewrite` (recommended)
+
+```nginx
+  # EXT:deferred-image-processing
+  if (!-f $request_filename) {
+    rewrite "/_processed_/.+_([0-9a-f]{10})\.([a-z]+)$" /index.php?dip[chk]=$1&dip[ext]=$2 last;
+  }
+```
+
+Add this to the `server` block. The position does not matter, as `nginx` evaluates it before it selects
+a `location`. Existing images are still delivered by your other `location` blocks, including the headers
+set there, e.g. the `Content-Security-Policy` for `fileadmin`.
+
+#### Option 2: `location`
+
 ```nginx
   # EXT:deferred-image-processing
   location ~ "/_processed_/.+_([0-9a-f]{10})\.([a-z]+)$" {
     try_files $uri /index.php?dip[chk]=$1&dip[ext]=$2;
   }
 ```
+
+The position is important here: `nginx` uses the first regular expression that matches. Add this *before*
+any other `location ~` block that matches the same files, e.g. a block for `fileadmin`. Otherwise, missing
+images are answered with a 404. Headers set in those other blocks are not applied to processed images, so
+repeat them here if you need them.
+
+### Adapting the rules
+
+This applies to both `apache` and `nginx`.
+
+* **No `fileadmin`:** the rules only look for the processing folder. File storages can be located in any
+  directory, and this way the rules work for all of them.
+* **No list of file extensions:** the extension checks itself whether the requested image format is supported,
+  and answers all other requests with a 404. New formats do not require a change of the rules.
+* **Different processing folder:** `_processed_` is the default folder for processed files. If you have
+  configured another one in the file storage record, replace `_processed_` in the rule with the name of your
+  folder. If your storages use different folders, list all of them, e.g. `/(?:_processed_|_images_)/`
+  instead of `/_processed_/`. Keep the `?:`, as the rules rely on the numbering of the other groups.
 
 ### Plain 404 response (optional)
 
