@@ -14,13 +14,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Resource\Service\ImageProcessingService;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use WEBcoast\DeferredImageProcessing\Service\DeferredProcessingService;
 
 #[AsCommand('deferred_image_processing:process', description: 'Process all entries in deferred image processing file list')]
 class ProcessCommand extends Command
 {
-    public function __construct(private readonly ImageProcessingService $imageProcessingService)
+    public function __construct(private readonly DeferredProcessingService $processingService)
     {
         parent::__construct();
     }
@@ -76,7 +76,7 @@ class ProcessCommand extends Command
 
         $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
         $queryBuilder
-            ->select('uid', 'identifier')
+            ->select('uid', 'identifier', 'original', 'task_type', 'configuration')
             ->from('sys_file_processedfile')
             ->where($queryBuilder->expr()->eq('processed', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT)));
         if ($limit > 0) {
@@ -101,8 +101,8 @@ class ProcessCommand extends Command
                 $io->info(sprintf('Processing file "%s"...', $databaseRow['identifier']));
             }
             try {
-                // Use the same Core lock as the HTTP middleware.
-                $processedFile = $this->imageProcessingService->process((int)$databaseRow['uid']);
+                // Uses the same Core lock as the HTTP middleware.
+                $processedFile = $this->processingService->process($databaseRow);
 
                 if ($processedFile->exists()) {
                     $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');

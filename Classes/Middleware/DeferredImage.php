@@ -15,14 +15,14 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Imaging\GraphicalFunctions;
 use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Log\LogManager;
-use TYPO3\CMS\Core\Resource\Service\ImageProcessingService;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Frontend\Controller\ErrorController;
+use WEBcoast\DeferredImageProcessing\Service\DeferredProcessingService;
 
 #[Autoconfigure(public: true)]
 class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
 {
-    public function __construct(private readonly ImageProcessingService $imageProcessingService)
+    public function __construct(private readonly DeferredProcessingService $processingService)
     {
         parent::__construct();
     }
@@ -43,7 +43,7 @@ class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
         $connectionPool = GeneralUtility::makeInstance(ConnectionPool::class);
         $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
         $databaseRow = $queryBuilder
-            ->select('uid', 'identifier')
+            ->select('uid', 'identifier', 'original', 'task_type', 'configuration')
             ->from('sys_file_processedfile')
             ->where($queryBuilder->expr()->eq('checksum', $queryBuilder->createNamedParameter($match['chk'])))
             ->executeQuery()
@@ -56,8 +56,8 @@ class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
         // Assign global TYPO3_REQUEST variable to make it available in the `DeferredImageProcessor`
         $GLOBALS['TYPO3_REQUEST'] = $request;
 
-        // Use the Core lock shared by concurrent requests and the processing queue.
-        $processedFile = $this->imageProcessingService->process((int) $databaseRow['uid']);
+        // Uses the Core lock shared by concurrent requests and the processing queue.
+        $processedFile = $this->processingService->process($databaseRow);
 
         if ($processedFile->exists()) {
             $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
