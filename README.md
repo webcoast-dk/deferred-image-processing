@@ -94,6 +94,9 @@ This step is completely optional and not mandatory for the extension to work.
 
 # Process limiting to  5 items
 ./vendor/bin/typo3 deferred_image_processing:process 5
+
+# Process all pending items
+./vendor/bin/typo3 deferred_image_processing:process 0
 ```
 
 ## Documentation
