@@ -102,6 +102,48 @@ Configuration) to answer these requests with an empty `404` response instead:
 $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['deferred_image_processing']['plainNotFoundResponse'] = true;
 ```
 
+### Disable deferred processing for certain images (optional)
+
+The `ShouldDeferEvent` is dispatched for every image that is about to be deferred. An event listener
+can call `setShouldDefer(false)` to have the image processed immediately during page rendering instead.
+The processing task, with the original file and the processing configuration, is available through
+`getTask()`.
+
+This example disables deferred processing for a whole site, e.g. because it is used with `EXT:headless`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Vendor\MyExtension\EventListener;
+
+use TYPO3\CMS\Core\Attribute\AsEventListener;
+use WEBcoast\DeferredImageProcessing\Event\ShouldDeferEvent;
+
+final class DisableDeferredProcessingForSite
+{
+    #[AsEventListener]
+    public function __invoke(ShouldDeferEvent $event): void
+    {
+        $site = $GLOBALS['TYPO3_REQUEST']->getAttribute('site');
+        if ($site?->getIdentifier() === 'my-site') {
+            $event->setShouldDefer(false);
+        }
+    }
+}
+```
+
+The `AsEventListener` attribute is available from TYPO3 13 on. In TYPO3 12, register the listener in the
+`Configuration/Services.yaml` of your extension instead:
+
+```yaml
+  Vendor\MyExtension\EventListener\DisableDeferredProcessingForSite:
+    tags:
+      - name: event.listener
+        event: WEBcoast\DeferredImageProcessing\Event\ShouldDeferEvent
+```
+
 ### Processing queue (optional)
 
 The deferred images are marked in the `sys_file_processedfile` table by setting the
