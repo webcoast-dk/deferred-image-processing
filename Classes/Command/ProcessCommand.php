@@ -14,6 +14,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -76,7 +77,7 @@ class ProcessCommand extends Command
         $queryBuilder
             ->select('uid', 'identifier', 'original', 'task_type', 'configuration')
             ->from('sys_file_processedfile')
-            ->where($queryBuilder->expr()->eq('processed', $queryBuilder->createNamedParameter(false)));
+            ->where($queryBuilder->expr()->eq('processed', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT)));
         if ($limit > 0) {
             $queryBuilder->setMaxResults($limit);
         }
