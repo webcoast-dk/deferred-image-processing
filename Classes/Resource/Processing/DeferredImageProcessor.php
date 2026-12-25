@@ -84,9 +84,9 @@ class DeferredImageProcessor extends LocalImageProcessor
         if (!$task->getConfiguration()['crop']
             && $imageDimension->getWidth() === $task->getTargetFile()->getOriginalFile()->getProperty('width')
             && $imageDimension->getHeight() === $task->getTargetFile()->getOriginalFile()->getProperty('height')
-            && $task->getTargetFile()->getExtension() === $task->getTargetFile()->getOriginalFile()->getExtension()
+            && $task->getTargetFileExtension() === $task->getSourceFile()->getExtension()
         ) {
-            // If the target image dimensions are identical to the original file and no cropping is defined, do not process, but use the original file
+            // If the dimensions and format match the original file and no cropping is defined, use the original file
             $task->setExecuted(true);// keep!
             $task->getTargetFile()->setUsesOriginalFile();
 
@@ -95,10 +95,12 @@ class DeferredImageProcessor extends LocalImageProcessor
 
         $task->setExecuted(true);// keep!
         $task->getTargetFile()->setName($task->getTargetFileName());
+        // `processed` is NULL for all records not created by this processor, so only deferred images are queued
         $task->getTargetFile()->updateProperties([
             'width' => $imageDimension->getWidth(),
             'height' => $imageDimension->getHeight(),
-            'checksum' => $task->getConfigurationChecksum()
+            'checksum' => $task->getConfigurationChecksum(),
+            'processed' => 0,
         ]);
     }
 

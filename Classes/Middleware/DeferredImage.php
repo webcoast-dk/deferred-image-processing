@@ -10,6 +10,8 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Imaging\GraphicalFunctions;
 use TYPO3\CMS\Core\Information\Typo3Version;
@@ -46,9 +48,10 @@ class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
             return $this->notFound($request, '[404] DeferredImage');
         }
 
-        // Add `deferred` to check at `DeferredImageProcessor`
+        // Disable deferring through the context, as the configuration is part of the processed file's lookup and
+        // file name and must therefore stay exactly as it is stored
+        GeneralUtility::makeInstance(Context::class)->setAspect('fileProcessing', new FileProcessingAspect(false));
         $configuration = unserialize($databaseRow['configuration']);
-        $configuration['deferred'] = true;
 
         // Assign global TYPO3_REQUEST variable to make it available in the `DeferredImageProcessor`
         $GLOBALS['TYPO3_REQUEST'] = $request;
@@ -95,7 +98,8 @@ class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
     {
         $typo3Version = GeneralUtility::makeInstance(Typo3Version::class)->getMajorVersion();
         if ($typo3Version < 13) {
-            return in_array($ext, $this->webImageExt);
+            // TYPO3 12 processes webp, but only lists it in `$webImageExt` from 13 on
+            return in_array($ext, [...$this->webImageExt, 'webp']);
         }
 
         return ($ext === 'avif' && $this->avifSupportAvailable()) || in_array($ext, $this->webImageExt);

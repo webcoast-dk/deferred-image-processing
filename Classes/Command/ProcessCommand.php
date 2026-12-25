@@ -11,6 +11,8 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Resource\Exception\FileDoesNotExistException;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
@@ -25,7 +27,7 @@ class ProcessCommand extends Command
             ->addArgument(
                 'limit',
                 InputArgument::OPTIONAL,
-                'Limit the number of files to process [default=10]'
+                'Limit the number of files to process, 0 for unlimited [default=10]'
             )
             ->addOption(
                 'status',
@@ -45,28 +47,40 @@ class ProcessCommand extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $limit = $input->getArgument('limit') ?: 10;
         $status = $input->getOption('status');
-
         $io = new SymfonyStyle($input, $output);
+
+        // An omitted or empty argument falls back to the default, `0` means unlimited
+        $limit = (string)$input->getArgument('limit');
+        if ($limit === '') {
+            $limit = '10';
+        }
+        if (!ctype_digit($limit)) {
+            $io->error(sprintf('The limit must be a non-negative integer (0 for unlimited), "%s" given.', $limit));
+            return Command::INVALID;
+        }
+        $limit = (int)$limit;
+
         if ($status) {
             $io->title($this->getDescription());
             if ($output->isVerbose()) {
-                $io->info(sprintf('Processing up to %d records...', $limit));
+                $io->info($limit > 0 ? sprintf('Processing up to %d records...', $limit) : 'Processing all records...');
             }
         }
 
         $connectionPool = GeneralUtility::makeInstance(ConnectionPool::class);
         $resourceFactory = GeneralUtility::makeInstance(ResourceFactory::class);
+        GeneralUtility::makeInstance(Context::class)->setAspect('fileProcessing', new FileProcessingAspect(false));
 
         $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
-        $databaseRows = $queryBuilder
+        $queryBuilder
             ->select('uid', 'identifier', 'original', 'task_type', 'configuration')
             ->from('sys_file_processedfile')
-            ->where($queryBuilder->expr()->eq('processed', $queryBuilder->createNamedParameter(false)))
-            ->setMaxResults($limit)
-            ->executeQuery()
-            ->fetchAllAssociative();
+            ->where($queryBuilder->expr()->eq('processed', $queryBuilder->createNamedParameter(false)));
+        if ($limit > 0) {
+            $queryBuilder->setMaxResults($limit);
+        }
+        $databaseRows = $queryBuilder->executeQuery()->fetchAllAssociative();
 
         if (empty($databaseRows)) {
             if ($status) {
@@ -86,7 +100,6 @@ class ProcessCommand extends Command
             }
             try {
                 $configuration = unserialize($databaseRow['configuration']);
-                $configuration['deferred'] = true;
 
                 $processedFile = $resourceFactory
                     ->getFileObject((int)$databaseRow['original'])
