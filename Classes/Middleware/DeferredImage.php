@@ -9,19 +9,24 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
-use TYPO3\CMS\Core\Context\Context;
-use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Imaging\GraphicalFunctions;
 use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Log\LogManager;
-use TYPO3\CMS\Core\Resource\ResourceFactory;
+use TYPO3\CMS\Core\Resource\Service\ImageProcessingService;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Frontend\Controller\ErrorController;
 
+#[Autoconfigure(public: true)]
 class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
 {
+    public function __construct(private readonly ImageProcessingService $imageProcessingService)
+    {
+        parent::__construct();
+    }
+
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $query = $request->getQueryParams();
@@ -38,7 +43,7 @@ class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
         $connectionPool = GeneralUtility::makeInstance(ConnectionPool::class);
         $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
         $databaseRow = $queryBuilder
-            ->select('uid', 'identifier', 'original', 'task_type', 'configuration')
+            ->select('uid', 'identifier')
             ->from('sys_file_processedfile')
             ->where($queryBuilder->expr()->eq('checksum', $queryBuilder->createNamedParameter($match['chk'])))
             ->executeQuery()
@@ -48,17 +53,11 @@ class DeferredImage extends GraphicalFunctions implements MiddlewareInterface
             return $this->notFound($request, '[404] DeferredImage');
         }
 
-        // Disable deferring through the context, as the configuration is part of the processed file's lookup and
-        // file name and must therefore stay exactly as it is stored
-        GeneralUtility::makeInstance(Context::class)->setAspect('fileProcessing', new FileProcessingAspect(false));
-        $configuration = unserialize($databaseRow['configuration']);
-
         // Assign global TYPO3_REQUEST variable to make it available in the `DeferredImageProcessor`
         $GLOBALS['TYPO3_REQUEST'] = $request;
 
-        $processedFile = GeneralUtility::makeInstance(ResourceFactory::class)
-            ->getFileObject((int) $databaseRow['original'])
-            ->process($databaseRow['task_type'], $configuration);
+        // Use the Core lock shared by concurrent requests and the processing queue.
+        $processedFile = $this->imageProcessingService->process((int) $databaseRow['uid']);
 
         if ($processedFile->exists()) {
             $queryBuilder = $connectionPool->getQueryBuilderForTable('sys_file_processedfile');
